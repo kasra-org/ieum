@@ -790,25 +790,58 @@ def get_admin_events(request, offset: int = 0, limit: int = 20, search: str = ""
         'venue_ko': [text_sort_or('venue_ko', 'venue')], 'archived': ['is_archived']})
     return page_of(admin_event_rows(events), offset, limit)
 
-@api.get("/events", response=PaginatedEventsSchema, auth=None)
-def get_events(request, offset: int = 0, limit: int = 20, year: str = None, search: str = None, showOnlyOpen: bool = False):
+EVENT_CLOSING_SOON_DAYS = 7
+FEATURED_LIMIT = 8
+FEATURED_MINIMUM = 3
+
+
+def public_events(request):
+    """Every event this visitor may see in the public listing."""
     from django.db.models import Q
 
-    events = Event.objects.all()
-
-    # Exclude archived events from public listing
-    events = events.filter(is_archived=False)
-
-    # Apply visibility filters
+    events = Event.objects.filter(is_archived=False)
     if request.user.is_authenticated:
         if not request.user.is_superuser:
             events = events.filter(Q(published=True) | Q(admins=request.user))
     else:
         events = events.filter(published=True)
+    return events.distinct()
 
-    # Apply search and filter criteria
+
+@api.get("/events", response=PaginatedEventsSchema, auth=None)
+def get_events(request, offset: int = 0, limit: int = 20, year: str = None, search: str = None,
+               showOnlyOpen: bool = False, category: str = None, status: str = None):
+    """The public listing, a page at a time, newest first.
+
+    `category` narrows to one Event.CATEGORY_CHOICES key. `status` is what the
+    listing's status chips filter on - `open` (registration still possible),
+    `closing` (open, closing within EVENT_CLOSING_SOON_DAYS days) or `ended`
+    (the event is over) - the same rules the cards colour themselves by.
+
+    The first page also carries what the page around the list draws, all over
+    every event the visitor may see, unfiltered: `featured`, the events still
+    running or to come (up to FEATURED_LIMIT, soonest first) for the carousel,
+    topped up with the most recently finished ones to FEATURED_MINIMUM so the
+    carousel never runs nearly empty;
+    `years`, every year with an event, for the year chips; and `counts`, events
+    per category plus `total`.
+    """
+    from datetime import datetime, timedelta
+    from django.db.models import Count, Q
+    from django.db.models.functions import ExtractYear
+
+    today = datetime.now().date()
+    visible = public_events(request)
+    events = visible
+
     if year and year != 'all':
-        events = events.filter(start_date__year=int(year))
+        try:
+            events = events.filter(start_date__year=int(year))
+        except ValueError:
+            events = events.none()
+
+    if category and category != 'all':
+        events = events.filter(category=category)
 
     if search:
         # organizers_en / organizers_ko are Event properties, not columns —
@@ -823,25 +856,54 @@ def get_events(request, offset: int = 0, limit: int = 20, year: str = None, sear
             Q(organizer_set__affiliation_ko__icontains=search)
         ).distinct()
 
-    if showOnlyOpen:
-        from datetime import datetime
-        today = datetime.now().date()
-        events = events.filter(Q(registration_deadline__isnull=True) | Q(registration_deadline__gte=today))
+    open_q = Q(registration_deadline__isnull=True) | Q(registration_deadline__gte=today)
+    if showOnlyOpen or status == 'open':
+        events = events.filter(open_q)
+    if status == 'closing':
+        # Strictly after today, as the cards count it: a deadline today is
+        # still open but no longer "closing soon" - it closes tonight.
+        events = events.filter(registration_deadline__gt=today,
+                               registration_deadline__lte=today + timedelta(days=EVENT_CLOSING_SOON_DAYS))
+    elif status == 'ended':
+        events = events.filter(end_date__lt=today)
 
     # Sort, deduplicate, and get total count
-    events = events.order_by('-start_date').distinct()
+    events = events.order_by('-start_date', '-id').distinct()
     total = events.count()
 
     # Apply pagination and prefetch what each row shows to prevent N+1 queries
     offset, limit = page_bounds(offset, limit)
-    events = with_active_categories(events[offset:offset + limit].prefetch_related('organizer_set'))
+    page = with_active_categories(events[offset:offset + limit].prefetch_related('organizer_set'))
 
-    return {
-        "events": list(events),
+    result = {
+        "events": list(page),
         "total": total,
         "offset": offset,
-        "limit": limit
+        "limit": limit,
     }
+
+    if offset == 0:
+        # Visible ids first, so the aggregates below do not group over the
+        # admins join that made `visible` distinct.
+        ids = visible.values('id')
+        base = Event.objects.filter(id__in=ids)
+        featured = list(with_active_categories(
+            base.filter(end_date__gte=today).order_by('start_date', 'id')
+            .prefetch_related('organizer_set')[:FEATURED_LIMIT]))
+        if len(featured) < FEATURED_MINIMUM:
+            featured += with_active_categories(
+                base.filter(end_date__lt=today).order_by('-end_date', '-id')
+                .prefetch_related('organizer_set')[:FEATURED_MINIMUM - len(featured)])
+        result["featured"] = featured
+        result["years"] = sorted(
+            {y for y in base.annotate(y=ExtractYear('start_date')).values_list('y', flat=True)},
+            reverse=True)
+        counts = {row['category']: row['n'] for row in
+                  base.order_by().values('category').annotate(n=Count('id'))}
+        counts['total'] = sum(counts.values())
+        result["counts"] = counts
+
+    return result
 
 def _as_bool(v):
     """Accept a real JSON boolean or the legacy "true"/"false" strings."""

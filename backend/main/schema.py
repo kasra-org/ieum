@@ -1,7 +1,7 @@
 
 from ninja import Schema
 
-from typing import List, Union, Optional
+from typing import Dict, List, Union, Optional
 from datetime import date, datetime
 
 from main.models import User, Attendee, Abstract, OnSiteAttendee, Institution
@@ -271,6 +271,10 @@ class PaginatedEventsSchema(Schema):
     total: int
     offset: int
     limit: int
+    # First page only - see get_events.
+    featured: Union[List[EventSchema], None] = None
+    years: Union[List[int], None] = None
+    counts: Union[Dict[str, int], None] = None
     
 class VenueSchema(Schema):
     short_name: str

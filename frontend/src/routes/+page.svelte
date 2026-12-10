@@ -1,13 +1,14 @@
 <script>
-    import { Input, Label, Button, Checkbox, Spinner, Tooltip } from '$lib/components/ui';
-    import { Calendar, Check, CircleUser, CircleX, Clock, Globe, MapPin, Search } from '@lucide/svelte';
+    import { Spinner, Tooltip } from '$lib/components/ui';
+    import { ChevronRight, Search } from '@lucide/svelte';
     import * as m from '$lib/paraglide/messages.js';
     import { getDisplayVenue, getDisplayOrganizers } from '$lib/utils.js';
+    import { CATEGORIES, STATUS_META, categoryMeta, eventStatus, formatMonthDay } from '$lib/eventDisplay.js';
     import { goto } from '$app/navigation';
     import { page } from '$app/stores';
     import { onMount } from 'svelte';
-    import { browser } from '$app/environment';
-    import YearSelector from '$lib/components/YearSelector.svelte';
+    import EventCover from '$lib/components/EventCover.svelte';
+    import FeaturedCarousel from '$lib/components/FeaturedCarousel.svelte';
 
     let { data } = $props();
 
@@ -18,410 +19,318 @@
     let hasMore = $derived(allEvents.length < total);
     let navigating = $state(false);
 
-    // Initialize filter state from URL
-    let searchKeyword = $state($page.url.searchParams.get('search') || '');
-    let showOnlyOpen = $state($page.url.searchParams.get('showOnlyOpen') === 'true');
-    let selectedYear = $state($page.url.searchParams.get('year') || 'all');
+    // What the first page carries for the page around the list. Kept between
+    // pages: later pages do not repeat it.
+    let featured = $state([]);
+    let years = $state([]);
+    let counts = $state({});
 
-    // Debounce timer for search
+    // Initialize filter state from URL
+    const params = $page.url.searchParams;
+    let searchKeyword = $state(params.get('search') || '');
+    let selectedYear = $state(params.get('year') || 'all');
+    let selectedCategory = $state(params.get('category') || 'all');
+    let selectedStatus = $state(
+        params.get('status') || (params.get('showOnlyOpen') === 'true' ? 'open' : 'all')
+    );
+
     let searchTimer;
 
-    // Update events when data changes (from server load)
     $effect(() => {
-        if (data.eventsData) {
-            const newOffset = parseInt($page.url.searchParams.get('offset') || '0');
-
-            if (newOffset === 0) {
-                // Reset - new search/filter
-                allEvents = data.eventsData.events || [];
-            } else {
-                // Append - load more
-                const existingIds = new Set(allEvents.map(e => e.id));
-                const newEvents = (data.eventsData.events || []).filter(e => !existingIds.has(e.id));
-                allEvents = [...allEvents, ...newEvents];
-            }
-
-            total = data.eventsData.total || 0;
-            currentOffset = newOffset + (data.eventsData.events?.length || 0);
+        const d = data.eventsData;
+        if (!d) return;
+        const newOffset = parseInt($page.url.searchParams.get('offset') || '0');
+        if (newOffset === 0) {
+            allEvents = d.events || [];
+        } else {
+            const existingIds = new Set(allEvents.map(e => e.id));
+            allEvents = [...allEvents, ...(d.events || []).filter(e => !existingIds.has(e.id))];
+        }
+        total = d.total || 0;
+        currentOffset = newOffset + (d.events?.length || 0);
+        if (d.counts) {
+            featured = d.featured ?? [];
+            years = d.years ?? [];
+            counts = d.counts;
         }
     });
 
-    // Update URL with current filters
+    const filtersActive = $derived(
+        !!searchKeyword.trim() || selectedYear !== 'all' || selectedCategory !== 'all' || selectedStatus !== 'all'
+    );
+    // The carousel introduces the whole listing; it would only get in the
+    // way of a search or a filtered view.
+    const showFeatured = $derived(featured.length > 0 && !filtersActive);
+
+    // Categories with at least one event, in a fixed order; all of them until
+    // the counts arrive.
+    const categoryChips = $derived(
+        counts.total ? CATEGORIES.filter(c => counts[c]) : CATEGORIES
+    );
+
     function updateURL(reset = false) {
-        const params = new URLSearchParams();
-
-        if (reset) {
-            params.set('offset', '0');
-        } else {
-            params.set('offset', currentOffset.toString());
-        }
-
-        if (selectedYear !== 'all') params.set('year', selectedYear);
-        if (searchKeyword.trim()) params.set('search', searchKeyword.trim());
-        if (showOnlyOpen) params.set('showOnlyOpen', 'true');
+        const next = new URLSearchParams();
+        next.set('offset', reset ? '0' : currentOffset.toString());
+        if (selectedYear !== 'all') next.set('year', selectedYear);
+        if (selectedCategory !== 'all') next.set('category', selectedCategory);
+        if (selectedStatus !== 'all') next.set('status', selectedStatus);
+        if (searchKeyword.trim()) next.set('search', searchKeyword.trim());
 
         navigating = true;
-        goto(`?${params.toString()}`, {
+        goto(`?${next.toString()}`, {
             keepFocus: true,
-            noScroll: !reset,
+            noScroll: true,
             replaceState: !reset
         }).finally(() => {
             navigating = false;
         });
     }
 
-    function handleYearChange(year) {
-        updateURL(true);
-    }
-
-    // Handle search with debounce
-    function handleSearchChange() {
+    function handleSearchInput() {
         clearTimeout(searchTimer);
-        searchTimer = setTimeout(() => {
-            updateURL(true);
-        }, 500);
+        searchTimer = setTimeout(() => updateURL(true), 500);
     }
 
-    // Handle checkbox change
-    function handleCheckboxChange() {
+    function submitSearch(e) {
+        e.preventDefault();
+        clearTimeout(searchTimer);
         updateURL(true);
     }
 
-    // Clear all filters
+    function pick(kind, value) {
+        if (kind === 'year') selectedYear = selectedYear === value ? 'all' : value;
+        if (kind === 'category') selectedCategory = value;
+        if (kind === 'status') selectedStatus = value;
+        updateURL(true);
+    }
+
     function clearFilters() {
         searchKeyword = '';
-        showOnlyOpen = false;
         selectedYear = 'all';
+        selectedCategory = 'all';
+        selectedStatus = 'all';
         updateURL(true);
     }
 
-    // Load more events
     function loadMore() {
         if (navigating || !hasMore) return;
         updateURL(false);
     }
 
-    // Infinite scroll handler
     onMount(() => {
-        if (browser) {
-            window.addEventListener('scroll', () => {
-                if (navigating || !hasMore) return;
-
-                const scrollHeight = document.documentElement.scrollHeight;
-                const scrollTop = window.scrollY;
-                const clientHeight = window.innerHeight;
-                const scrollPercentage = (scrollTop + clientHeight) / scrollHeight;
-
-                // Load more when scrolled to 80%
-                if (scrollPercentage > 0.8) {
-                    loadMore();
-                }
-            });
-        }
-
+        const onScroll = () => {
+            if (navigating || !hasMore) return;
+            const el = document.documentElement;
+            if ((window.scrollY + window.innerHeight) / el.scrollHeight > 0.8) loadMore();
+        };
+        window.addEventListener('scroll', onScroll, { passive: true });
         return () => {
+            window.removeEventListener('scroll', onScroll);
             clearTimeout(searchTimer);
         };
     });
 
-    function isEventOpen(event) {
-        if (!event.registration_deadline) return true;
-        const today = new Date().toISOString().split('T')[0];
-        return event.registration_deadline >= today;
-    }
-
-    // Over, not merely closed to registration: only these are dimmed. An event
-    // whose registration has closed but which has yet to happen, or is
-    // happening now, is still very much on and should not look finished.
-    function isEventEnded(event) {
-        if (!event.end_date) return false;
-        const today = new Date().toISOString().split('T')[0];
-        return event.end_date < today;
-    }
-
-    function isClosingSoon(event) {
-        if (!event.registration_deadline) return false;
-        const today = new Date();
-        const deadline = new Date(event.registration_deadline);
-        const daysUntilDeadline = Math.ceil((deadline - today) / (1000 * 60 * 60 * 24));
-        return daysUntilDeadline > 0 && daysUntilDeadline <= 7;
-    }
-
-    function getStatusColor(event) {
-        if (isEventEnded(event)) return 'text-gray-400';
-        if (!isEventOpen(event)) return 'text-gray-600';
-        if (isClosingSoon(event)) return 'text-orange-600';
-        return 'text-green-600';
-    }
-
-    function getStatusText(event) {
-        if (isEventEnded(event)) return m.events_ended();
-        if (!isEventOpen(event)) return m.events_registrationClosed();
-        if (isClosingSoon(event)) return m.events_registrationClosingSoon();
-        return m.events_registrationOpen();
-    }
-
-    // Get border color based on event status
-    function getBorderColor(event) {
-        if (isEventEnded(event)) return 'bg-gray-300';
-        if (!isEventOpen(event)) return 'bg-slate-500';
-        if (isClosingSoon(event)) return 'bg-orange-500';
-        return 'bg-green-600';
-    }
-
-    // Get category badge color
-    function getCategoryColor(category) {
-        switch (category) {
-            case 'hackathon': return 'text-green-700 bg-green-100';
-            case 'symposium': return 'text-blue-700 bg-blue-100';
-            case 'workshop': return 'text-purple-700 bg-purple-100';
-            case 'meeting': return 'text-gray-700 bg-gray-100';
-            case 'conference': return 'text-indigo-700 bg-indigo-100';
-            default: return 'text-blue-700 bg-blue-100';
-        }
-    }
-
-    // Format date as MM.DD
-    function formatShortDate(dateStr) {
-        if (!dateStr) return '';
-        const date = new Date(dateStr);
-        const month = String(date.getMonth() + 1).padStart(2, '0');
-        const day = String(date.getDate()).padStart(2, '0');
-        return `${month}.${day}`;
-    }
-
-    // Get year from date
-    function getYear(dateStr) {
-        if (!dateStr) return '';
-        return new Date(dateStr).getFullYear();
-    }
-
-    // Highlight matched text in search results
+    // Highlight matched text in search results. Rendered with {@html}, so
+    // everything drawn from event data is escaped first.
     const escapeHtml = (value) =>
         String(value ?? '').replace(/[&<>"']/g, (c) =>
             ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
         );
 
-    // The result is rendered with {@html}, so everything drawn from event data
-    // has to be escaped first — previously an event name containing markup was
-    // executed for every visitor, and with an empty keyword it was returned
-    // completely raw.
     function highlightText(text, keyword) {
         const safe = escapeHtml(text);
         const trimmed = keyword?.trim();
         if (!trimmed) return safe;
-
-        // Escape for HTML before escaping for the regex, so the pattern matches
-        // the already-escaped haystack.
         const needle = escapeHtml(trimmed).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        return safe.replace(new RegExp(`(${needle})`, 'gi'), '<mark class="bg-yellow-200">$1</mark>');
+        return safe.replace(new RegExp(`(${needle})`, 'gi'), '<mark class="bg-[#FFF1B8] text-inherit">$1</mark>');
     }
+
+    // The list in years, newest first, as it arrives - the API already sorts
+    // it by start date.
+    const byYear = $derived.by(() => {
+        const groups = [];
+        for (const e of allEvents) {
+            const y = e.start_date.slice(0, 4);
+            if (groups.at(-1)?.year !== y) groups.push({ year: y, events: [] });
+            groups.at(-1).events.push(e);
+        }
+        return groups;
+    });
+
+    // Underlined text tabs: the active one carries the action colour.
+    const tab = 'relative shrink-0 whitespace-nowrap py-3 text-[0.9375rem] transition-colors focus:outline-none focus-visible:text-primary-700 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5';
+    const tabOn = 'font-bold text-[#13213A] after:bg-primary-700';
+    const tabOff = 'text-[#5B6676] hover:text-[#13213A] after:bg-transparent hover:after:bg-[#B5BCC6]';
 </script>
 
 <svelte:head>
     <title>{m.events_browse()} | {data.site_settings?.site_name ?? 'IEUM'}</title>
 </svelte:head>
 
-<div class="container mx-auto my-10 px-3 sm:px-7">
-        <!-- Page Header Card -->
-        <div class="relative rounded-lg shadow-sm py-16 px-8 mb-4 overflow-hidden" style="background-image: url('/bg-events.webp'); background-size: cover; background-position: center;">
-            <div class="absolute inset-0 bg-slate-900 opacity-60"></div>
-            <div class="relative z-10">
-                <h1 class="text-3xl font-bold text-white">{m.events_browse()}</h1>
-                <p class="text-slate-200 mt-2">{m.events_discover()}</p>
+<div class="bg-white">
+    <!-- ───────────── Title, search, filters ───────────── -->
+    <section class="container mx-auto px-4 pt-10 sm:px-7 sm:pt-14">
+        <div class="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,30rem)] lg:items-end">
+            <div>
+                <h1 class="text-[2.25rem] font-bold leading-[1.1] tracking-[-0.03em] text-[#13213A] sm:text-5xl">
+                    {data.site_settings?.site_name || m.events_browse()}
+                </h1>
+                <p class="mt-4 max-w-[36rem] text-[1.0625rem] font-light leading-relaxed text-[#5B6676]">
+                    {data.site_settings?.site_description || m.events_discover()}
+                </p>
             </div>
+            <form role="search" onsubmit={submitSearch} class="flex h-12 items-stretch rounded-md border border-[#13213A] focus-within:ring-2 focus-within:ring-primary-200">
+                <label class="flex min-w-0 flex-1 items-center gap-2.5 pl-4">
+                    <Search class="h-[1.125rem] w-[1.125rem] shrink-0 text-[#5B6676]" />
+                    <span class="sr-only">{m.events_search()}</span>
+                    <input
+                        type="search"
+                        bind:value={searchKeyword}
+                        oninput={handleSearchInput}
+                        placeholder={m.events_searchPlaceholder()}
+                        class="w-full min-w-0 border-0 bg-transparent p-0 text-[0.9375rem] text-[#13213A] placeholder:text-[#8B95A3] focus:ring-0"
+                    />
+                </label>
+                <button type="submit" class="shrink-0 rounded-r-[5px] bg-[#13213A] px-6 text-[0.9375rem] font-bold text-white transition-colors hover:bg-primary-700">
+                    {m.events_search()}
+                </button>
+            </form>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-        <!-- Left Sidebar - Filters -->
-        <div class="lg:col-span-1">
-            <div class="sticky top-8">
-                <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-8 space-y-6">
-                    <!-- Keyword Search -->
-                    <div>
-                        <Label class="mb-2 text-sm font-semibold text-gray-700">{m.events_search()}</Label>
-                        <div class="relative">
-                            <Input
-                                type="text"
-                                bind:value={searchKeyword}
-                                oninput={handleSearchChange}
-                                placeholder={m.events_searchPlaceholder()}
-                                class="pl-10"
-                            />
-                            <Search class="w-4 h-4 absolute left-3 top-3 text-gray-400" />
-                        </div>
-                    </div>
-
-                    <!-- Year Selector -->
-                    <YearSelector bind:selectedYear onYearChange={handleYearChange} />
-
-                    <!-- Status Filter -->
-                    <div>
-                        <Label class="mb-2 text-sm font-semibold text-gray-700">{m.events_status()}</Label>
-                        <Checkbox bind:checked={showOnlyOpen} onchange={handleCheckboxChange}>{m.events_showOnlyOpen()}</Checkbox>
-                    </div>
-
-                    <!-- Clear Filters -->
-                    {#if searchKeyword || showOnlyOpen || selectedYear !== 'all'}
-                        <Button
-                            color="light"
-                            class="w-full"
-                            onclick={clearFilters}
-                        >
-                            {m.events_clearFilters()}
-                        </Button>
-                    {/if}
+        <!-- category and year: one rule underneath both -->
+        <div class="mt-10 flex flex-col border-b border-[#D9DEE5] sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+            <div class="-mb-px flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button type="button" class="{tab} {selectedCategory === 'all' ? tabOn : tabOff}" aria-pressed={selectedCategory === 'all'} onclick={() => pick('category', 'all')}>
+                    {m.search_all()}{#if counts.total}<span class="ml-1.5 text-sm font-normal tabular-nums text-[#8B95A3]">{counts.total}</span>{/if}
+                </button>
+                {#each categoryChips as c}
+                    <button type="button" class="{tab} {selectedCategory === c ? tabOn : tabOff}" aria-pressed={selectedCategory === c} onclick={() => pick('category', c)}>
+                        {categoryMeta(c).label()}{#if counts[c]}<span class="ml-1.5 text-sm font-normal tabular-nums text-[#8B95A3]">{counts[c]}</span>{/if}
+                    </button>
+                {/each}
+            </div>
+            {#if years.length > 0}
+                <!-- the selected year again shows every year -->
+                <div class="-mb-px flex gap-5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={m.events_year()}>
+                    {#each years as y}
+                        <button type="button" class="{tab} tabular-nums {selectedYear === String(y) ? tabOn : tabOff}" aria-pressed={selectedYear === String(y)} onclick={() => pick('year', String(y))}>
+                            {y}
+                        </button>
+                    {/each}
                 </div>
+            {/if}
+        </div>
+    </section>
+
+    <!-- ───────────── Events running or to come ───────────── -->
+    {#if showFeatured}
+        <section class="container mx-auto px-4 sm:px-7">
+            <FeaturedCarousel events={featured} />
+        </section>
+    {/if}
+
+    <!-- ───────────── Event list ───────────── -->
+    <section class="container mx-auto px-4 pb-8 pt-14 sm:px-7">
+        <div class="flex flex-col gap-2 border-b-2 border-[#13213A] sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+            <div class="flex items-baseline gap-4 pb-3">
+                <h2 class="text-2xl font-bold tracking-[-0.02em] text-[#13213A]">{m.events_browse()}</h2>
+                <p class="hidden text-[0.9375rem] font-light text-[#5B6676] md:block">{m.events_discover()}</p>
+            </div>
+            <div class="-mb-0.5 flex gap-6 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label={m.events_status()}>
+                <button type="button" class="{tab} {selectedStatus === 'all' ? tabOn : tabOff}" aria-pressed={selectedStatus === 'all'} onclick={() => pick('status', 'all')}>
+                    {m.search_all()}
+                </button>
+                {#each ['open', 'closing', 'ended'] as s}
+                    <button type="button" class="{tab} inline-flex items-center gap-1.5 {selectedStatus === s ? tabOn : tabOff}" aria-pressed={selectedStatus === s} onclick={() => pick('status', s)}>
+                        <span class="h-1.5 w-1.5 rounded-full {STATUS_META[s].dot}"></span>{STATUS_META[s].label()}
+                    </button>
+                {/each}
             </div>
         </div>
 
-        <!-- Right Content - Events List -->
-        <div class="lg:col-span-2 xl:col-span-3">
-            <div class="bg-white border border-gray-200 rounded-lg shadow-sm px-4 sm:px-6">
-                {#if navigating && allEvents.length === 0}
-                    <div class="text-center py-16">
-                        <Spinner size="12" />
-                        <p class="text-gray-600 mt-4">{m.home_loadingEvents()}</p>
-                    </div>
-                {:else if allEvents.length === 0}
-                    <div class="text-center py-16">
-                        <Calendar class="w-16 h-16 mx-auto text-gray-400 mb-4" />
-                        <h3 class="text-xl font-semibold text-gray-900 mb-2">{m.events_noResults()}</h3>
-                        <p class="text-gray-600">{m.events_noResultsDesc()}</p>
-                    </div>
-                {:else}
-                    <div class="divide-y divide-gray-200">
-                        {#each allEvents as event}
-                            <a href="/event/{event.id}" class={`flex items-stretch gap-4 sm:gap-6 py-6 -mx-4 sm:-mx-6 px-4 sm:px-6 hover:bg-gray-50 transition-colors cursor-pointer ${isEventEnded(event) ? 'opacity-50' : ''}`}>
-                                <!-- Left Color Bar + Date (hidden below 2xl) -->
-                                <div class="hidden 2xl:flex items-center flex-shrink-0">
-                                    <div class={`w-1 self-stretch rounded-full ${getBorderColor(event)}`}></div>
-                                    <div class="w-48 pl-4 pr-5 flex flex-col justify-center">
-                                        <span class="text-sm text-gray-400">{getYear(event.start_date)}</span>
-                                        <div class="flex items-baseline gap-1.5 text-xl font-bold text-gray-800">
-                                            <span>{formatShortDate(event.start_date)}</span>
-                                            <span class="text-gray-400 font-normal text-sm">~</span>
-                                            <span>{formatShortDate(event.end_date)}</span>
-                                        </div>
-                                        {#if event.registration_deadline}
-                                            <span class="text-xs text-gray-400 mt-0.5">{m.events_registrationDeadline()}: {formatShortDate(event.registration_deadline)}</span>
-                                        {/if}
-                                    </div>
-                                </div>
-
-                                <!-- Left Color Bar only (shown below 2xl) -->
-                                <div class="flex 2xl:hidden items-center flex-shrink-0">
-                                    <div class={`w-1 self-stretch rounded-full ${getBorderColor(event)}`}></div>
-                                </div>
-
-                                <!-- Main Content -->
-                                <div class="flex-1 min-w-0">
-                                    <!-- Event Title -->
-                                    <span class="text-lg sm:text-xl font-bold text-gray-900">
-                                        {@html highlightText(event.name, searchKeyword)}
-                                    </span>
-
-                                    <!-- Badges -->
-                                    <div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                                        {#if event.category}
-                                            <span class={`inline-block text-xs font-medium px-2 py-0.5 rounded ${getCategoryColor(event.category)}`}>
-                                                {#if event.category === 'workshop'}
-                                                    {m.eventCategory_workshop()}
-                                                {:else if event.category === 'hackathon'}
-                                                    {m.eventCategory_hackathon()}
-                                                {:else if event.category === 'symposium'}
-                                                    {m.eventCategory_symposium()}
-                                                {:else if event.category === 'meeting'}
-                                                    {m.eventCategory_meeting()}
-                                                {:else if event.category === 'conference'}
-                                                    {m.eventCategory_conference()}
-                                                {/if}
-                                            </span>
-                                        {/if}
-                                        {#if event.is_invitation_only}
-                                            <span id="invitation-badge-{event.id}" class="inline-block text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded">
-                                                {m.eventStatus_invitationOnly()}
-                                            </span>
-                                            <Tooltip triggeredBy="#invitation-badge-{event.id}" placement="right">
-                                                {m.eventStatus_invitationOnlyTooltip()}
-                                            </Tooltip>
-                                        {/if}
-                                        {#if !event.published}
-                                            <span id="draft-badge-{event.id}" class="inline-block text-xs font-medium text-gray-600 bg-gray-200 px-2 py-0.5 rounded">
-                                                {m.eventStatus_draft()}
-                                            </span>
-                                            <Tooltip triggeredBy="#draft-badge-{event.id}" placement="right">
-                                                {m.eventStatus_draftTooltip()}
-                                            </Tooltip>
-                                        {/if}
-                                    </div>
-
-                                    <!-- Date info (shown below 2xl) -->
-                                    <div class="2xl:hidden mt-1.5 flex items-center gap-2 text-sm text-gray-500">
-                                        <span class="font-medium">{getYear(event.start_date)} {formatShortDate(event.start_date)} ~ {formatShortDate(event.end_date)}</span>
-                                        {#if event.registration_deadline}
-                                            <span class="text-gray-400">|</span>
-                                            <span>{m.events_registrationDeadline()}: {formatShortDate(event.registration_deadline)}</span>
-                                        {/if}
-                                    </div>
-
-                                    <!-- Meta Info -->
-                                    <div class="mt-2 flex items-center gap-3 text-sm text-gray-500 flex-wrap">
-                                        <span class="flex items-center gap-1">
-                                            <MapPin class="w-4 h-4" />
-                                            <span>{@html highlightText(getDisplayVenue(event), searchKeyword)}</span>
-                                        </span>
-                                        <span class="flex items-center gap-1">
-                                            <CircleUser class="w-4 h-4" />
-                                            <span>{@html highlightText(getDisplayOrganizers(event), searchKeyword)}</span>
-                                        </span>
-                                        {#if event.main_languages && event.main_languages.length > 0}
-                                            <span class="flex items-center gap-1">
-                                                <Globe class="w-4 h-4" />
-                                                <span>{event.main_languages.map(lang => lang === 'ko' ? m.language_korean() : m.language_english()).join(', ')}</span>
-                                            </span>
-                                        {/if}
-                                    </div>
-                                </div>
-
-                                <!-- Right: Registration Status -->
-                                <div
-                                    class={`hidden sm:flex flex-shrink-0 items-center gap-1.5 pl-4 text-sm font-medium whitespace-nowrap ${
-                                        isEventEnded(event)
-                                            ? 'text-gray-400'
-                                            : !isEventOpen(event)
-                                                ? 'text-gray-600'
-                                            : isClosingSoon(event)
-                                                ? 'text-orange-500'
-                                                : 'text-green-600'
-                                    }`}
-                                >
-                                    {#if !isEventOpen(event)}
-                                        <CircleX class="w-5 h-5" />
-                                    {:else if isClosingSoon(event)}
-                                        <Clock class="w-5 h-5" />
-                                    {:else}
-                                        <Check class="w-5 h-5" />
-                                    {/if}
-                                    {getStatusText(event)}
-                                </div>
-                            </a>
-                        {/each}
-
-                        <!-- Load More Indicator -->
-                        {#if navigating}
-                            <div class="text-center py-8">
-                                <Spinner size="8" />
-                                <p class="text-gray-600 mt-2 text-sm">{m.home_loadingMoreEvents()}</p>
-                            </div>
-                        {:else if hasMore}
-                            <div class="text-center py-8">
-                                <p class="text-gray-500 text-sm">{m.home_scrollForMore()}</p>
-                            </div>
-                        {/if}
-                    </div>
+        {#if navigating && allEvents.length === 0}
+            <div class="py-20 text-center">
+                <Spinner size="10" />
+                <p class="mt-4 text-[#5B6676]">{m.home_loadingEvents()}</p>
+            </div>
+        {:else if allEvents.length === 0}
+            <div class="border-b border-[#D9DEE5] py-16 text-center">
+                <p class="text-lg font-bold text-[#13213A]">{m.events_noResults()}</p>
+                <p class="mt-2 text-[#5B6676]">{m.events_noResultsDesc()}</p>
+                {#if filtersActive}
+                    <button type="button" onclick={clearFilters} class="mt-6 h-10 rounded-md border border-[#13213A] px-5 text-sm font-bold text-[#13213A] transition-colors hover:bg-[#13213A] hover:text-white">
+                        {m.events_clearFilters()}
+                    </button>
                 {/if}
             </div>
-        </div>
-    </div>
+        {:else}
+            {#each byYear as group (group.year)}
+                <div class="grid border-b border-[#D9DEE5] md:grid-cols-[6rem_minmax(0,1fr)]">
+                    <h3 class="pt-5 text-[0.9375rem] font-bold tabular-nums text-[#13213A] md:pt-6">{group.year}</h3>
+                    <ol>
+                        {#each group.events as event (event.id)}
+                            {@const status = eventStatus(event)}
+                            {@const ended = status === 'ended'}
+                            <li class="border-[#E7EBF0] [&:not(:last-child)]:border-b">
+                                <a href="/event/{event.id}" class="group grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-4 gap-y-2 py-5 sm:grid-cols-[6.5rem_6rem_minmax(0,1fr)_auto] sm:items-center sm:gap-x-6">
+                                    <!-- dates -->
+                                    <div class="tabular-nums {ended ? 'text-[#8B95A3]' : 'text-[#13213A]'}">
+                                        <span class="block text-xl font-light leading-tight tracking-[-0.02em] sm:text-2xl">{formatMonthDay(event.start_date)}</span>
+                                        {#if event.end_date !== event.start_date}
+                                            <span class="block text-sm text-[#8B95A3]">– {formatMonthDay(event.end_date)}</span>
+                                        {/if}
+                                    </div>
+                                    <EventCover event={event} class="hidden aspect-[4/3] w-24 rounded sm:block {ended ? 'opacity-60 grayscale' : ''}" />
+                                    <!-- what and where -->
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[0.8125rem]">
+                                            <span class="font-bold text-[#5B6676]">{categoryMeta(event.category).label()}</span>
+                                            {#if event.is_invitation_only}
+                                                <span id="invitation-badge-{event.id}" class="font-bold text-[#C2570C]">{m.eventStatus_invitationOnly()}</span>
+                                                <Tooltip triggeredBy="#invitation-badge-{event.id}" placement="top">{m.eventStatus_invitationOnlyTooltip()}</Tooltip>
+                                            {/if}
+                                            {#if !event.published}
+                                                <span id="draft-badge-{event.id}" class="font-bold text-[#8B95A3]">{m.eventStatus_draft()}</span>
+                                                <Tooltip triggeredBy="#draft-badge-{event.id}" placement="top">{m.eventStatus_draftTooltip()}</Tooltip>
+                                            {/if}
+                                            <span class="inline-flex items-center gap-1.5 font-bold sm:hidden {STATUS_META[status].text}">
+                                                <span class="h-1.5 w-1.5 rounded-full {STATUS_META[status].dot}"></span>{STATUS_META[status].label()}
+                                            </span>
+                                        </div>
+                                        <h4 class="mt-1 text-[1.0625rem] font-bold leading-snug decoration-1 underline-offset-4 group-hover:underline {ended ? 'text-[#5B6676]' : 'text-[#13213A]'}">
+                                            {@html highlightText(event.name, searchKeyword)}
+                                        </h4>
+                                        <p class="mt-1 truncate text-sm text-[#5B6676]">
+                                            {@html highlightText(getDisplayVenue(event), searchKeyword)}
+                                            {#if searchKeyword.trim() && getDisplayOrganizers(event)}
+                                                <span class="ml-3">{@html highlightText(getDisplayOrganizers(event), searchKeyword)}</span>
+                                            {/if}
+                                        </p>
+                                    </div>
+                                    <!-- status -->
+                                    <div class="hidden items-center gap-3 sm:flex">
+                                        <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-bold {STATUS_META[status].text}">
+                                            <span class="h-1.5 w-1.5 rounded-full {STATUS_META[status].dot}"></span>{STATUS_META[status].label()}
+                                        </span>
+                                        <ChevronRight class="h-4 w-4 text-[#B5BCC6] transition-colors group-hover:text-[#13213A]" />
+                                    </div>
+                                </a>
+                            </li>
+                        {/each}
+                    </ol>
+                </div>
+            {/each}
+
+            {#if navigating}
+                <div class="py-8 text-center">
+                    <Spinner size="6" />
+                    <p class="mt-2 text-sm text-[#5B6676]">{m.home_loadingMoreEvents()}</p>
+                </div>
+            {:else if hasMore}
+                <div class="py-8 text-center">
+                    <button type="button" onclick={loadMore} class="text-sm text-[#5B6676] hover:text-[#13213A]">{m.home_scrollForMore()}</button>
+                </div>
+            {/if}
+        {/if}
+    </section>
 </div>

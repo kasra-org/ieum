@@ -45,7 +45,7 @@
 </svelte:head>
 
 <div class="container mx-auto max-w-2xl my-10 px-3 sm:px-7">
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-8">
+    <div class="bg-white border border-gray-200 rounded-lg p-8">
         <div class="text-center mb-6">
             {#if success}
                 <CircleCheck class="mx-auto mb-4 text-green-600 w-16 h-16" />

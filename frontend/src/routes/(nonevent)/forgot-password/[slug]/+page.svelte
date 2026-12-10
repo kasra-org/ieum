@@ -48,16 +48,15 @@
 </svelte:head>
 
 <!-- Page Header Card -->
-<div class="relative rounded-lg shadow-sm py-16 px-8 mb-8 overflow-hidden" style="background-image: url('/bg-events.webp'); background-size: cover; background-position: center;">
-    <div class="absolute inset-0 bg-slate-900 opacity-60"></div>
-    <div class="relative z-10">
-        <h1 class="text-3xl font-bold text-white">{m.resetPassword_title()}</h1>
-        <p class="text-slate-200 mt-2">{m.resetPassword_description()}</p>
+<div class="page-hero mb-8 border-b-2 border-[#13213A] pb-6">
+    <div class="relative">
+        <h1 class="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-[#13213A] sm:text-[2.25rem]">{m.resetPassword_title()}</h1>
+        <p class="mt-3 text-[0.9375rem] text-[#5B6676]">{m.resetPassword_description()}</p>
     </div>
 </div>
 
 <!-- Form Card -->
-<div class="bg-white border border-gray-200 rounded-lg shadow-sm p-8">
+<div class="bg-white border border-gray-200 rounded-lg p-8">
     <form use:felteForm method="post">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
             <div class="mb-6">

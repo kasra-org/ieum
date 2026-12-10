@@ -33,16 +33,16 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-primary-50: #E3F2FD;
-  --color-primary-100: #BBDEFB;
-  --color-primary-200: #90CAF9;
-  --color-primary-300: #64B5F6;
-  --color-primary-400: #42A5F5;
-  --color-primary-500: #2196F3;
-  --color-primary-600: #1E88E5;
-  --color-primary-700: #1976D2;
-  --color-primary-800: #1565C0;
-  --color-primary-900: #0D47A1;
+  --color-primary-50: #EEF5FF;
+  --color-primary-100: #D9E8FF;
+  --color-primary-200: #BCD6FF;
+  --color-primary-300: #8EBBFF;
+  --color-primary-400: #5996FC;
+  --color-primary-500: #3478F6;
+  --color-primary-600: #1F68EB;
+  --color-primary-700: #1A5AD7;
+  --color-primary-800: #1849AE;
+  --color-primary-900: #193F89;
 
   --color-secondary-50: #f9fafb;
   --color-secondary-100: #f3f4f6;

@@ -147,11 +147,10 @@
 </svelte:head>
 
 <!-- Page Header Card -->
-<div class="relative rounded-lg shadow-sm py-16 px-8 mb-8 overflow-hidden" style="background-image: url('/bg-events.webp'); background-size: cover; background-position: center;">
-    <div class="absolute inset-0 bg-slate-900 opacity-60"></div>
-    <div class="relative z-10">
-        <h1 class="text-3xl font-bold text-white">{m.registration_title()}</h1>
-        <p class="text-slate-200 mt-2">{m.registration_description()}</p>
+<div class="page-hero mb-8 border-b-2 border-[#13213A] pb-6">
+    <div class="relative">
+        <h1 class="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-[#13213A] sm:text-[2.25rem]">{m.registration_title()}</h1>
+        <p class="mt-3 text-[0.9375rem] text-[#5B6676]">{m.registration_description()}</p>
     </div>
 </div>
 
@@ -176,7 +175,7 @@
 
 {#if currentStep === 1}
     <!-- Step 1: Terms Agreement -->
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-6 sm:p-8">
+    <div class="bg-white border border-gray-200 rounded-lg p-6 sm:p-8">
         <h2 class="text-xl font-semibold mb-4">{m.registration_termsAgreementTitle()}</h2>
         <p class="text-gray-600 mb-6">{m.registration_termsAgreementDescription()}</p>
 
@@ -229,7 +228,7 @@
     </div>
 {:else}
     <!-- Step 2: Registration Form -->
-    <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-8">
+    <div class="bg-white border border-gray-200 rounded-lg p-8">
         <form use:felteForm method="post">
             <RegistrationForm data={$data} errors={$errors} config={form_config} />
             <div class="flex flex-col md:flex-row justify-between gap-4 mt-8">

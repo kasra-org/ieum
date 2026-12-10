@@ -160,14 +160,13 @@
 
 <div class="container mx-auto my-10 px-3 sm:px-7">
     <!-- Page Header Card -->
-    <div class="relative rounded-lg shadow-sm py-16 px-8 mb-8 overflow-hidden" style="background-image: url('/bg-events.webp'); background-size: cover; background-position: center;">
-        <div class="absolute inset-0 bg-slate-900 opacity-60"></div>
-        <div class="relative z-10">
-            <h1 class="text-3xl font-bold text-white">{event.name}</h1>
-            <p class="text-slate-200 mt-2">
-                <a href="/" class="hover:underline">{m.eventDetail_breadcrumbEvents()}</a>
+    <div class="page-hero mb-8 border-b-2 border-[#13213A] pb-6">
+        <div class="relative">
+            <h1 class="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-[#13213A] sm:text-[2.25rem]">{event.name}</h1>
+            <p class="mt-3 text-[0.9375rem] text-[#5B6676]">
+                <a href="/" class="text-primary-700 hover:underline">{m.eventDetail_breadcrumbEvents()}</a>
                 <span class="mx-2">/</span>
-                <span class="text-white font-medium">{event.name}</span>
+                <span class="font-medium text-slate-900">{event.name}</span>
             </p>
         </div>
     </div>
@@ -177,14 +176,14 @@
         <!-- Left Column - Main Content (appears second on mobile) -->
         <div class="lg:col-span-2 2xl:col-span-3 space-y-6 order-2 lg:order-1">
             <!-- Event Details -->
-            <div class="bg-white border border-gray-200 rounded-lg shadow-sm p-8">
+            <div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- Dates -->
                     <div class="flex items-start gap-3">
-                        <Calendar class="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
+                        <Calendar class="w-5 h-5 text-[#8B95A3] mt-0.5 flex-shrink-0" />
                         <div class="flex-1">
-                            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{m.eventDetail_eventDates()}</p>
-                            <p class="text-sm text-gray-900 font-medium">{formatDateRange(event.start_date, event.end_date)}</p>
+                            <p class="text-sm text-[#5B6676] mb-0.5">{m.eventDetail_eventDates()}</p>
+                            <p class="text-[0.9375rem] text-[#13213A] font-bold">{formatDateRange(event.start_date, event.end_date)}</p>
                             {#if event.registration_deadline}
                                 <p class="text-xs text-gray-600 mt-1.5">
                                     <span class="font-medium">{m.eventDetail_registrationDeadline()}:</span> {formatDate(event.registration_deadline)}
@@ -200,10 +199,10 @@
 
                     <!-- Venue -->
                     <div class="flex items-start gap-3">
-                        <MapPin class="w-5 h-5 text-red-500 mt-0.5 flex-shrink-0" />
+                        <MapPin class="w-5 h-5 text-[#8B95A3] mt-0.5 flex-shrink-0" />
                         <div class="flex-1">
-                            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{m.eventDetail_venue()}</p>
-                            <p class="text-sm text-gray-900 font-medium">{getDisplayVenue(event)}</p>
+                            <p class="text-sm text-[#5B6676] mb-0.5">{m.eventDetail_venue()}</p>
+                            <p class="text-[0.9375rem] text-[#13213A] font-bold">{getDisplayVenue(event)}</p>
                             {#if getDisplayVenueAddress(event)}
                                 <p class="text-xs text-gray-600 mt-1">{getDisplayVenueAddress(event)}</p>
                             {/if}
@@ -212,20 +211,20 @@
 
                     <!-- Organizer -->
                     <div class="flex items-start gap-3">
-                        <Users class="w-5 h-5 text-purple-500 mt-0.5 flex-shrink-0" />
+                        <Users class="w-5 h-5 text-[#8B95A3] mt-0.5 flex-shrink-0" />
                         <div class="flex-1">
-                            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{m.eventDetail_organizer()}</p>
-                            <p class="text-sm text-gray-900 font-medium">{getDisplayOrganizers(event)}</p>
+                            <p class="text-sm text-[#5B6676] mb-0.5">{m.eventDetail_organizer()}</p>
+                            <p class="text-[0.9375rem] text-[#13213A] font-bold">{getDisplayOrganizers(event)}</p>
                         </div>
                     </div>
 
                     <!-- Main Languages -->
                     {#if event.main_languages && event.main_languages.length > 0}
                     <div class="flex items-start gap-3">
-                        <Globe class="w-5 h-5 text-green-500 mt-0.5 flex-shrink-0" />
+                        <Globe class="w-5 h-5 text-[#8B95A3] mt-0.5 flex-shrink-0" />
                         <div class="flex-1">
-                            <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">{m.eventDetail_mainLanguages()}</p>
-                            <p class="text-sm text-gray-900 font-medium">
+                            <p class="text-sm text-[#5B6676] mb-0.5">{m.eventDetail_mainLanguages()}</p>
+                            <p class="text-[0.9375rem] text-[#13213A] font-bold">
                                 {event.main_languages.map(lang => lang === 'ko' ? m.language_korean() : m.language_english()).join(', ')}
                             </p>
                         </div>
@@ -244,7 +243,7 @@
         <!-- Right Column - Sidebar (appears first on mobile) -->
         <div class="space-y-6 order-1 lg:order-2">
             <!-- Registration Information -->
-            <div class="bg-gray-50 border border-gray-200 rounded-lg shadow-sm p-6">
+            <div class="border-t-2 border-[#13213A] pt-6 lg:border-t-0 lg:border-l lg:border-[#D9DEE5] lg:pl-8 lg:pt-0">
                 {#if user && registered}
                     <div class="space-y-4">
                         {#if needsPayment}

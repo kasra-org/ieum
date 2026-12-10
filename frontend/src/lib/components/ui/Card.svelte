@@ -9,7 +9,7 @@
      */
     let {
         size = 'sm', padding = 'lg', href = undefined, horizontal = false,
-        shadow = true, class: className = '', children, ...rest
+        shadow = false, class: className = '', children, ...rest
     } = $props();
 
     const SIZES = {

@@ -4851,3 +4851,91 @@ class PublicEventPrivacyTests(TestCase):
         self.assertEqual(self.client.get(url).status_code, 200)
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(url).status_code, 404)
+
+
+class PublicEventListingTests(TestCase):
+    """The public listing's filters, and what its first page carries for the
+    page around the list: the featured event, the year chips and the counts."""
+
+    def setUp(self):
+        from datetime import timedelta
+        today = date.today()
+        self.today = today
+
+        def make(name, category, start, end, deadline=None, **extra):
+            return Event.objects.create(name=name, category=category, start_date=start,
+                                        end_date=end, registration_deadline=deadline,
+                                        venue='Busan', capacity=10, **{'published': True, **extra})
+
+        self.past = make('Past', 'workshop', today - timedelta(days=400), today - timedelta(days=399),
+                         today - timedelta(days=410))
+        self.soon = make('Soon', 'symposium', today + timedelta(days=20), today + timedelta(days=22),
+                         today + timedelta(days=3))
+        self.later = make('Later', 'symposium', today + timedelta(days=90), today + timedelta(days=91),
+                          today + timedelta(days=60))
+        self.hack = make('Hack', 'hackathon', today + timedelta(days=10), today + timedelta(days=12))
+        make('Draft', 'symposium', today + timedelta(days=5), today + timedelta(days=6), published=False)
+        make('Archived', 'symposium', today + timedelta(days=5), today + timedelta(days=6),
+             is_archived=True)
+
+    def names(self, **params):
+        return [e['name'] for e in self.client.get('/api/events', params).json()['events']]
+
+    def test_category_narrows_the_list(self):
+        self.assertEqual(self.names(category='symposium'), ['Later', 'Soon'])
+        self.assertEqual(len(self.names(category='all')), 4)
+
+    def test_status_filters_match_the_cards(self):
+        self.assertEqual(set(self.names(status='open')), {'Soon', 'Later', 'Hack'})
+        self.assertEqual(self.names(status='closing'), ['Soon'])
+        self.assertEqual(self.names(status='ended'), ['Past'])
+
+    def test_a_bad_year_is_an_empty_list_not_an_error(self):
+        response = self.client.get('/api/events', {'year': 'abc'})
+        self.assertEqual((response.status_code, response.json()['total']), (200, 0))
+
+    def test_the_first_page_carries_featured_years_and_counts(self):
+        data = self.client.get('/api/events').json()
+        # Every event still to finish, soonest first - no draft or archived one.
+        self.assertEqual([e['name'] for e in data['featured']], ['Hack', 'Soon', 'Later'])
+        self.assertEqual(data['counts'], {'workshop': 1, 'symposium': 2, 'hackathon': 1, 'total': 4})
+        self.assertEqual(data['years'], sorted({self.past.start_date.year, self.soon.start_date.year,
+                                                self.later.start_date.year, self.hack.start_date.year},
+                                               reverse=True))
+
+    def test_the_extras_ignore_the_filters(self):
+        data = self.client.get('/api/events', {'category': 'workshop'}).json()
+        self.assertEqual(data['counts']['total'], 4)
+        self.assertEqual(data['featured'][0]['name'], 'Hack')
+
+    def test_later_pages_skip_the_extras(self):
+        data = self.client.get('/api/events', {'offset': 1}).json()
+        self.assertIsNone(data['featured'])
+        self.assertIsNone(data['counts'])
+
+    def test_with_few_upcoming_the_latest_finished_fill_in(self):
+        from datetime import timedelta
+        Event.objects.filter(name__in=['Soon', 'Later']).delete()
+        Event.objects.create(name='Recent', category='workshop', start_date=self.today - timedelta(days=30),
+                             end_date=self.today - timedelta(days=29), venue='Busan', capacity=10,
+                             published=True)
+        Event.objects.create(name='Hidden', category='workshop', start_date=self.today - timedelta(days=3),
+                             end_date=self.today - timedelta(days=2), venue='Busan', capacity=10)
+        featured = [e['name'] for e in self.client.get('/api/events').json()['featured']]
+        # Upcoming first, then the most recently finished, never an unpublished one.
+        self.assertEqual(featured, ['Hack', 'Recent', 'Past'])
+
+    def test_enough_upcoming_means_no_finished_ones(self):
+        names = [e['name'] for e in self.client.get('/api/events').json()['featured']]
+        self.assertNotIn('Past', names)
+
+    def test_with_nothing_upcoming_the_carousel_shows_what_ended_last(self):
+        Event.objects.exclude(pk=self.past.pk).delete()
+        self.assertEqual([e['name'] for e in self.client.get('/api/events').json()['featured']], ['Past'])
+
+    def test_an_event_under_way_is_still_featured(self):
+        from datetime import timedelta
+        Event.objects.create(name='Now', category='workshop', start_date=self.today - timedelta(days=1),
+                             end_date=self.today + timedelta(days=1), venue='Busan', capacity=10,
+                             published=True)
+        self.assertEqual(self.client.get('/api/events').json()['featured'][0]['name'], 'Now')

@@ -113,16 +113,15 @@
 
 <div class="container mx-auto py-8 px-3 sm:px-7">
     <!-- Page Header Card -->
-    <div class="relative rounded-lg shadow-sm py-16 px-8 mb-4 overflow-hidden" style="background-image: url('/bg-events.webp'); background-size: cover; background-position: center;">
-        <div class="absolute inset-0 bg-slate-900 opacity-60"></div>
-        <div class="relative z-10">
-            <h1 class="text-3xl font-bold text-white">{data.event.name}</h1>
-            <p class="text-slate-200 mt-2">
-                <a href="/" class="hover:underline">{m.eventAdmin_breadcrumbEvents()}</a>
+    <div class="page-hero mb-6 border-b-2 border-[#13213A] pb-6">
+        <div class="relative">
+            <h1 class="text-[1.75rem] font-bold leading-tight tracking-[-0.02em] text-[#13213A] sm:text-[2.25rem]">{data.event.name}</h1>
+            <p class="mt-3 text-[0.9375rem] text-[#5B6676]">
+                <a href="/" class="text-primary-700 hover:underline">{m.eventAdmin_breadcrumbEvents()}</a>
                 <span class="mx-2">/</span>
-                <a href="/event/{data.event.id}" class="hover:underline">{data.event.name}</a>
+                <a href="/event/{data.event.id}" class="text-primary-700 hover:underline">{data.event.name}</a>
                 <span class="mx-2">/</span>
-                <span class="text-white font-medium">{m.eventAdmin_panelTitle()}</span>
+                <span class="font-medium text-slate-900">{m.eventAdmin_panelTitle()}</span>
             </p>
         </div>
     </div>

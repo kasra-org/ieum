@@ -2,17 +2,13 @@
 	import "../app.css";
 	let { children, data } = $props();
 	import {
-		Navbar,
-		NavBrand,
-		Avatar,
 		Dropdown,
 		DropdownHeader,
 		DropdownItem,
 		DropdownDivider,
-		Button,
 		Spinner,
 	} from '$lib/components/ui';
-	import { Globe } from '@lucide/svelte';
+	import { ChevronDown, Globe } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
 	import { page } from '$app/stores';
@@ -26,6 +22,16 @@
 	];
 
 	let currentLanguage = $state(languageTag());
+
+	// Header links. Labels are functions so they follow the language switch.
+	const navLinks = [
+		{ href: '/', label: () => m.events_browse(), match: (p) => p === '/' || p.startsWith('/event/') },
+	];
+	const footerLinks = [
+		{ href: '/', label: () => m.events_browse() },
+		{ href: '/privacy-policy', label: () => m.footer_privacyPolicy() },
+		{ href: '/terms-of-service', label: () => m.footer_termsOfService() },
+	];
 	let profileDropdownOpen = $state(false);
 	let languageDropdownOpen = $state(false);
 	let isLoading = $state(true);
@@ -162,22 +168,37 @@
 	</div>
 {:else}
 	{#key currentLanguage}
-	<div class={isReceiptPage ? '' : 'flex min-h-screen flex-col bg-slate-50'}>
+	<div class={isReceiptPage ? '' : 'flex min-h-screen flex-col bg-white'}>
 {#if !isReceiptPage}
-<Navbar class="border-b border-gray-200 bg-white py-2">
-	<div class="container mx-auto flex items-center justify-between px-4">
+<header class="relative z-30 border-b border-[#D9DEE5] bg-white">
+	<div class="container mx-auto flex h-16 items-center justify-between gap-4 px-4 sm:px-7">
 		<!-- Logo -->
-		<NavBrand href="/" class="flex items-center">
-			<img src="/logo.webp" class="h-10 sm:h-12" alt="Logo" />
-		</NavBrand>
+		<a href="/" class="flex shrink-0 items-center">
+			<img src="/logo.webp" class="h-9 sm:h-10" alt="Logo" />
+		</a>
 
-		<!-- Right side: Language selector and Auth buttons -->
-		<div class="flex flex-row items-center gap-3">
+		<div class="flex items-center gap-1 sm:gap-2">
+			<!-- Primary navigation -->
+			<nav class="mr-2 hidden items-center gap-1 md:flex">
+				{#each navLinks as link}
+					{@const active = link.match($page.url.pathname)}
+					<a
+						href={link.href}
+						aria-current={active ? 'page' : undefined}
+						class="relative px-3 py-5 text-[0.9375rem] transition-colors {active ? 'font-bold text-[#13213A]' : 'text-[#5B6676] hover:text-[#13213A]'}"
+					>
+						{link.label()}
+						{#if active}<span class="absolute inset-x-3 -bottom-px h-0.5 bg-primary-700"></span>{/if}
+					</a>
+				{/each}
+			</nav>
+
 			<!-- Language Selector -->
-			<Button color="none" size="sm" class="flex items-center gap-1 hover:bg-gray-100">
-				<Globe class="w-5 h-5" />
-				<span class="text-sm font-medium">{currentLanguage.toUpperCase()}</span>
-			</Button>
+			<button type="button" class="flex items-center gap-1 rounded-md px-2.5 py-2 text-sm font-bold text-[#13213A] transition-colors hover:bg-[#F2F4F7]">
+				<Globe class="h-[1.125rem] w-[1.125rem]" />
+				<span>{currentLanguage.toUpperCase()}</span>
+				<ChevronDown class="h-3.5 w-3.5 text-[#8B95A3]" />
+			</button>
 			<Dropdown simple bind:open={languageDropdownOpen}>
 				{#each languages as lang}
 					<DropdownItem onclick={() => { switchLanguage(lang.code); languageDropdownOpen = false; }}>
@@ -188,9 +209,9 @@
 
 			{#if data.user}
 				<!-- User Profile Dropdown -->
-				<Avatar size="sm" class="cursor-pointer">
+				<button type="button" class="ml-1 flex h-9 w-9 items-center justify-center rounded-full bg-[#13213A] text-sm font-bold text-white transition-colors hover:bg-primary-700" aria-label={m.nav_myProfile()}>
 					{data.user.first_name.charAt(0)}{data.user.last_name.charAt(0)}
-				</Avatar>
+				</button>
 				<Dropdown simple placement="bottom-end" bind:open={profileDropdownOpen}>
 					<DropdownHeader>
 						<span class="block text-sm font-semibold">{data.user.first_name} {data.user.last_name}</span>
@@ -209,17 +230,16 @@
 				</Dropdown>
 			{:else}
 				<!-- Login Button -->
-				<Button
+				<a
 					href="/login?next={encodeURIComponent(nextPath)}"
-					color="primary"
-					size="sm"
+					class="ml-1 inline-flex h-9 items-center rounded-md bg-[#13213A] px-4 text-sm font-bold text-white transition-colors hover:bg-primary-700 sm:px-5"
 				>
 					{m.nav_login()}
-				</Button>
+				</a>
 			{/if}
 		</div>
 	</div>
-</Navbar>
+</header>
 {/if}
 
 {@render children()}
@@ -229,68 +249,49 @@
 <div class="flex-1"></div>
 
 {#if !isReceiptPage}
-<footer class="mt-16 bg-white pb-12">
-	<div class="container mx-auto px-4 py-10 sm:px-7">
-		<div class="grid gap-x-8 gap-y-10 md:grid-cols-12">
-			<!-- Brand: carries the copyright so the column reads as a block, not a gap -->
-			<div class="md:col-span-4">
-				<a href="/" class="inline-block">
-					<img
-						src="/logo.webp"
-						class="h-10 w-auto opacity-90 transition-opacity hover:opacity-100"
-						alt="Logo"
-					/>
+<footer class="mt-16 border-t border-[#D9DEE5] bg-white">
+	<div class="container mx-auto px-4 py-8 sm:px-7">
+		<div class="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+			<div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+				<a href="/" class="inline-block shrink-0">
+					<img src="/logo.webp" class="h-8 w-auto opacity-90 transition-opacity hover:opacity-100" alt="Logo" />
 				</a>
-				<p class="mt-4 text-xs leading-relaxed text-gray-400">
-					© {new Date().getFullYear()} {m.footer_copyright()}<br />
-					{m.footer_poweredBy()}
-					<a
-						href="https://github.com/pjb7687/ieum"
-						target="_blank"
-						rel="noopener noreferrer"
-						class="underline-offset-4 transition-colors hover:text-gray-700 hover:underline"
-					>IEUM</a>
-				</p>
+				<nav aria-label={m.footer_legal()} class="flex flex-wrap items-center text-sm text-[#13213A]">
+					{#each footerLinks as link, i}
+						{#if i > 0}<span class="mx-3 h-3.5 w-px bg-gray-300" aria-hidden="true"></span>{/if}
+						<a href={link.href} class="transition-colors hover:text-primary-700">{link.label()}</a>
+					{/each}
+				</nav>
 			</div>
-
-			<!-- Legal -->
-			<div class="md:col-span-3">
-				<h2 class="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-gray-400">
-					{m.footer_legal()}
-				</h2>
-				<ul class="mt-3 space-y-2 text-sm">
-					<li>
-						<a href="/privacy-policy" class="text-gray-600 transition-colors hover:text-gray-900">
-							{m.footer_privacyPolicy()}
-						</a>
-					</li>
-					<li>
-						<a href="/terms-of-service" class="text-gray-600 transition-colors hover:text-gray-900">
-							{m.footer_termsOfService()}
-						</a>
-					</li>
-				</ul>
-			</div>
-
-			<!-- Business registration details (published as text for card issuer review) -->
-			{#if businessInfo.length > 0}
-				<div class="md:col-span-5">
-					<h2 class="text-[0.6875rem] font-semibold uppercase tracking-[0.14em] text-gray-400">
-						{m.footer_businessInfo()}
-					</h2>
-					<address class="mt-3 not-italic">
-						<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-							{#each businessInfo as [label, value, href]}
-								<dt class="text-gray-400">{label}</dt>
-								<dd class="text-gray-700">
-									{#if href}<a href={href} class="hover:underline">{value}</a>{:else}{value}{/if}
-								</dd>
-							{/each}
-						</dl>
-					</address>
-				</div>
-			{/if}
+			<p class="text-xs text-gray-500">
+				© {new Date().getFullYear()} {siteName}. {m.footer_copyright()}
+				<span class="mx-1.5 text-gray-300">·</span>
+				{m.footer_poweredBy()}
+				<a
+					href="https://github.com/pjb7687/ieum"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="underline-offset-4 transition-colors hover:text-gray-800 hover:underline"
+				>IEUM</a>
+			</p>
 		</div>
+
+		<!-- Business registration details (published as text for card issuer review) -->
+		{#if businessInfo.length > 0}
+			<address class="mt-6 border-t border-gray-100 pt-5 not-italic">
+				<h2 class="sr-only">{m.footer_businessInfo()}</h2>
+				<dl class="flex flex-wrap gap-x-5 gap-y-1.5 text-xs leading-relaxed">
+					{#each businessInfo as [label, value, href]}
+						<div class="flex gap-1.5">
+							<dt class="text-gray-400">{label}</dt>
+							<dd class="text-gray-600">
+								{#if href}<a href={href} class="hover:underline">{value}</a>{:else}{value}{/if}
+							</dd>
+						</div>
+					{/each}
+				</dl>
+			</address>
+		{/if}
 	</div>
 </footer>
 {/if}
